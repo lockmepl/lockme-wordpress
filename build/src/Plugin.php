@@ -105,12 +105,12 @@ class Plugin
             $messageid = Request::serverString('HTTP_X_MESSAGEID');
             $api = $this->GetApi();
             $message = $api->GetMessage((int) $messageid);
-            if ($message['data']['extid'] && str_starts_with($message['data']['extid'], $this->options['id_prefix'])) {
-                $message['data']['extid'] = substr($message['data']['extid'], strlen($this->options['id_prefix']));
-            }
             if ($message['action'] === 'test') {
                 $api->MarkMessageRead((int) $messageid);
             } else {
+                if ($message['data']['extid'] && str_starts_with($message['data']['extid'], $this->options['id_prefix'])) {
+                    $message['data']['extid'] = substr($message['data']['extid'], strlen($this->options['id_prefix']));
+                }
                 foreach ($this->available_plugins as $plugin) {
                     if ($plugin->GetMessage($message)) {
                         $api->MarkMessageRead((int) $messageid);
