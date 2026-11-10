@@ -6,6 +6,8 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'LockmeDep\\Symfony\\Polyfill\\Php82\\' => array($vendorDir . '/symfony/polyfill-php82'),
+    'LockmeDep\\Symfony\\Polyfill\\Php80\\' => array($vendorDir . '/symfony/polyfill-php80'),
     'LockmeDep\\Symfony\\Component\\Lock\\' => array($vendorDir . '/symfony/lock'),
     'LockmeDep\\Psr\\Log\\' => array($vendorDir . '/psr/log/src'),
     'LockmeDep\\Psr\\Http\\Message\\' => array($vendorDir . '/psr/http-factory/src', $vendorDir . '/psr/http-message/src'),

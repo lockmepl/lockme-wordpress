@@ -3,7 +3,6 @@
 namespace LockmeIntegration\Plugins;
 
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeIntegration\Plugin;
 use LockmeIntegration\PluginInterface;
 use LockmeIntegration\Util\Request;
@@ -107,7 +106,7 @@ class Ezscm implements PluginInterface
             if($api){
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $calendars = $wpdb->get_results(
@@ -203,12 +202,7 @@ class Ezscm implements PluginInterface
         }
         $api = $this->plugin->GetApi();
 
-        $lockme_data = null;
-
-        try{
-            $lockme_data = $api->Reservation((int) $data['roomid'], "ext/{$data['extid']}");
-        }catch(Exception $e){
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $data['roomid'], "ext/{$data['extid']}");
 
         if(!$lockme_data){
             $this->Add($res);
@@ -230,12 +224,7 @@ class Ezscm implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = null;
-
-        try{
-            $lockme_data = $api->Reservation((int) $data['roomid'], "ext/{$data['extid']}");
-        }catch(Exception $e){
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $data['roomid'], "ext/{$data['extid']}");
 
         if(!$lockme_data){
             return;

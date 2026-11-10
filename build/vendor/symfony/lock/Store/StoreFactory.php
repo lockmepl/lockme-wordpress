@@ -57,6 +57,8 @@ class StoreFactory
                 return new FlockStore(substr($connection, 8));
             case 'semaphore' === $connection:
                 return new SemaphoreStore();
+            case str_starts_with($connection, 'semaphore://'):
+                return new SemaphoreStore(rawurldecode(substr($connection, 12)));
             case str_starts_with($connection, 'dynamodb://'):
                 self::requireBridgeClass(DynamoDbStore::class, 'symfony/amazon-dynamo-db-lock');
                 return new DynamoDbStore($connection);
@@ -103,7 +105,7 @@ class StoreFactory
             case 'null' === $connection:
                 return new NullStore();
         }
-        throw new InvalidArgumentException(\sprintf('Unsupported Connection: "%s".', $connection));
+        throw new InvalidArgumentException('No lock store supports the given DSN.');
     }
     private static function requireBridgeClass(string $class, string $package): void
     {

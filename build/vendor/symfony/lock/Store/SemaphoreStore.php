@@ -30,7 +30,11 @@ class SemaphoreStore implements BlockingStoreInterface
     {
         return \extension_loaded('sysvsem');
     }
-    public function __construct()
+    /**
+     * @param string $projectId A scoping prefix folded into the System V key derivation to isolate one
+     *                          application's semaphore namespace from another's running on the same host
+     */
+    public function __construct(private readonly string $projectId = '')
     {
         if (!static::isSupported()) {
             throw new InvalidArgumentException('Semaphore extension (sysvsem) is required.');
@@ -49,7 +53,7 @@ class SemaphoreStore implements BlockingStoreInterface
         if ($key->hasState(__CLASS__)) {
             return;
         }
-        $keyId = unpack('i', hash('xxh128', $key, \true))[1];
+        $keyId = unpack('i', hash('xxh64', $this->projectId . $key, \true))[1];
         $resource = @sem_get($keyId);
         $acquired = $resource && @sem_acquire($resource, !$blocking);
         while ($blocking && !$acquired) {

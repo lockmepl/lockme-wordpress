@@ -40,7 +40,7 @@ class InMemoryStore implements SharedLockStoreInterface
             $this->locks[$hashKey] = $token;
             return;
         }
-        if (\count($this->readLocks[$hashKey] ?? []) > 0) {
+        if ($this->readLocks[$hashKey] ?? []) {
             throw new LockConflictedException();
         }
         $this->locks[$hashKey] = $token;
@@ -72,6 +72,9 @@ class InMemoryStore implements SharedLockStoreInterface
         $hashKey = (string) $key;
         $token = $this->getUniqueToken($key);
         unset($this->readLocks[$hashKey][$token]);
+        if (!($this->readLocks[$hashKey] ?? null)) {
+            unset($this->readLocks[$hashKey]);
+        }
         if (($this->locks[$hashKey] ?? null) === $token) {
             unset($this->locks[$hashKey]);
         }

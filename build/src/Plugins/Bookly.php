@@ -10,7 +10,6 @@ use Bookly\Lib\UserBookingData;
 use DateTime;
 use DateTimeZone;
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\LockmeIntegration\Plugin;
 use LockmeDep\LockmeIntegration\PluginInterface;
 use LockmeDep\LockmeIntegration\Util\Request;
@@ -86,11 +85,7 @@ class Bookly implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-        try {
-            $lockme_data = $api->Reservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
         try {
             if (!$lockme_data) {
                 //Add new
@@ -313,7 +308,7 @@ class Bookly implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $calendars = Staff::query()->sortBy('position')->fetchArray();

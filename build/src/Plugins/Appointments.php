@@ -3,7 +3,6 @@
 namespace LockmeDep\LockmeIntegration\Plugins;
 
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\LockmeIntegration\Plugin;
 use LockmeDep\LockmeIntegration\PluginInterface;
 use LockmeDep\LockmeIntegration\Util\Request;
@@ -58,7 +57,7 @@ class Appointments implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $services = appointments_get_services();
@@ -207,11 +206,7 @@ class Appointments implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-        try {
-            $lockme_data = $api->Reservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
         try {
             if (!$lockme_data) {
                 //Add new

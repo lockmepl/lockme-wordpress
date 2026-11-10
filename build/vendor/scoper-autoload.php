@@ -32,15 +32,34 @@ if (!function_exists('humbug_phpscoper_expose_class')) {
 humbug_phpscoper_expose_class('Error', 'LockmeDep\Error');
 humbug_phpscoper_expose_class('TypeError', 'LockmeDep\TypeError');
 humbug_phpscoper_expose_class('ComposerAutoloaderInitd4cbf4ed8610848fdd2afdd92decc223', 'LockmeDep\ComposerAutoloaderInitd4cbf4ed8610848fdd2afdd92decc223');
+humbug_phpscoper_expose_class('UnhandledMatchError', 'LockmeDep\UnhandledMatchError');
+humbug_phpscoper_expose_class('Stringable', 'LockmeDep\Stringable');
+humbug_phpscoper_expose_class('PhpToken', 'LockmeDep\PhpToken');
+humbug_phpscoper_expose_class('Attribute', 'LockmeDep\Attribute');
+humbug_phpscoper_expose_class('ValueError', 'LockmeDep\ValueError');
+humbug_phpscoper_expose_class('SensitiveParameterValue', 'LockmeDep\SensitiveParameterValue');
+humbug_phpscoper_expose_class('SensitiveParameter', 'LockmeDep\SensitiveParameter');
+humbug_phpscoper_expose_class('AllowDynamicProperties', 'LockmeDep\AllowDynamicProperties');
 
 // Function aliases. For more information see:
 // https://github.com/humbug/php-scoper/blob/master/docs/further-reading.md#function-aliases
 if (!function_exists('RandomCompat_intval')) { function RandomCompat_intval() { return \LockmeDep\RandomCompat_intval(...func_get_args()); } }
 if (!function_exists('RandomCompat_strlen')) { function RandomCompat_strlen() { return \LockmeDep\RandomCompat_strlen(...func_get_args()); } }
 if (!function_exists('RandomCompat_substr')) { function RandomCompat_substr() { return \LockmeDep\RandomCompat_substr(...func_get_args()); } }
-if (!function_exists('getallheaders')) { function getallheaders() { return \LockmeDep\getallheaders(...func_get_args()); } }
+if (!function_exists('curl_share_init_persistent')) { function curl_share_init_persistent() { return \LockmeDep\curl_share_init_persistent(...func_get_args()); } }
+if (!function_exists('fdiv')) { function fdiv() { return \LockmeDep\fdiv(...func_get_args()); } }
+if (!function_exists('get_debug_type')) { function get_debug_type() { return \LockmeDep\get_debug_type(...func_get_args()); } }
+if (!function_exists('get_resource_id')) { function get_resource_id() { return \LockmeDep\get_resource_id(...func_get_args()); } }
+if (!function_exists('ini_parse_quantity')) { function ini_parse_quantity() { return \LockmeDep\ini_parse_quantity(...func_get_args()); } }
+if (!function_exists('odbc_connection_string_is_quoted')) { function odbc_connection_string_is_quoted() { return \LockmeDep\odbc_connection_string_is_quoted(...func_get_args()); } }
+if (!function_exists('odbc_connection_string_quote')) { function odbc_connection_string_quote() { return \LockmeDep\odbc_connection_string_quote(...func_get_args()); } }
+if (!function_exists('odbc_connection_string_should_quote')) { function odbc_connection_string_should_quote() { return \LockmeDep\odbc_connection_string_should_quote(...func_get_args()); } }
+if (!function_exists('preg_last_error_msg')) { function preg_last_error_msg() { return \LockmeDep\preg_last_error_msg(...func_get_args()); } }
 if (!function_exists('random_bytes')) { function random_bytes() { return \LockmeDep\random_bytes(...func_get_args()); } }
 if (!function_exists('random_int')) { function random_int() { return \LockmeDep\random_int(...func_get_args()); } }
+if (!function_exists('str_contains')) { function str_contains() { return \LockmeDep\str_contains(...func_get_args()); } }
+if (!function_exists('str_ends_with')) { function str_ends_with() { return \LockmeDep\str_ends_with(...func_get_args()); } }
+if (!function_exists('str_starts_with')) { function str_starts_with() { return \LockmeDep\str_starts_with(...func_get_args()); } }
 if (!function_exists('trigger_deprecation')) { function trigger_deprecation() { return \LockmeDep\trigger_deprecation(...func_get_args()); } }
 
 return $loader;

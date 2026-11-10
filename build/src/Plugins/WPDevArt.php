@@ -3,7 +3,6 @@
 namespace LockmeDep\LockmeIntegration\Plugins;
 
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\LockmeIntegration\Plugin;
 use LockmeDep\LockmeIntegration\PluginInterface;
 use LockmeDep\LockmeIntegration\Util\Request;
@@ -64,11 +63,7 @@ class WPDevArt implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-        try {
-            $lockme_data = $api->Reservation((int) $resdata['roomid'], "ext/{$resdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $resdata['roomid'], "ext/{$resdata['extid']}");
         try {
             if (!$lockme_data) {
                 //Add new
@@ -103,7 +98,7 @@ class WPDevArt implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $calendars = $wpdb->get_results($wpdb->prepare('SELECT * FROM %i', $wpdb->prefix . 'wpdevart_calendars'));

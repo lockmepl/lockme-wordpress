@@ -4,7 +4,7 @@
   "type": "wordpress-plugin",
   "config": {
     "platform": {
-      "php": "8.4.17"
+      "php": "8.4.27"
     },
     "sort-packages": true
   },
@@ -12,7 +12,7 @@
     "php": ">=8.4",
     "ext-json": "*",
     "ext-mbstring": "*",
-    "lustmored/lockme-sdk": "^2.3.1",
+    "lustmored/lockme-sdk": "^2.7.0",
     "paragonie/random_compat": "<9.99"
   },
   "require-dev": {

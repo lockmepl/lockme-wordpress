@@ -3,7 +3,6 @@
 namespace LockmeIntegration\Plugins;
 
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeIntegration\Plugin;
 use LockmeIntegration\PluginInterface;
 use LockmeIntegration\Util\Request;
@@ -96,12 +95,7 @@ class WPBooking implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-
-        try {
-            $lockme_data = $api->Reservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
 
         if (!$lockme_data) {
             return;
@@ -181,7 +175,7 @@ class WPBooking implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $bookingListObj = new wp_booking_calendar_lists();
@@ -466,12 +460,7 @@ class WPBooking implements PluginInterface
         }
 
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-
-        try {
-            $lockme_data = $api->Reservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
 
         if (!$lockme_data) {
             $this->Add($id, $res);

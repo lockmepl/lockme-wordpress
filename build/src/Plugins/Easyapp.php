@@ -7,7 +7,6 @@ use DateTime;
 use EADBModels;
 use EATableColumns;
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\LockmeIntegration\Plugin;
 use LockmeDep\LockmeIntegration\PluginInterface;
 use LockmeDep\LockmeIntegration\Util\Request;
@@ -81,7 +80,7 @@ class Easyapp implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $calendars = $wpdb->get_results('SELECT DISTINCT concat(l.`id`,"_",s.`id`,"_",ss.`id`) `id`, concat(l.`name`," - ",s.`name`," - ",ss.`name`) `name` FROM ' . $wpdb->prefix . 'ea_locations l join ' . $wpdb->prefix . 'ea_services s join ' . $wpdb->prefix . 'ea_staff ss');
@@ -222,11 +221,7 @@ class Easyapp implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-        try {
-            $lockme_data = $api->Reservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
         if (!$lockme_data) {
             $this->Add($res);
             return;
@@ -251,11 +246,7 @@ class Easyapp implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-        try {
-            $lockme_data = $api->Reservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appdata['roomid'], "ext/{$appdata['extid']}");
         if (!$lockme_data) {
             return;
         }

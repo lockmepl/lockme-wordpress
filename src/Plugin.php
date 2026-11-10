@@ -108,15 +108,21 @@ class Plugin
             }
         }
 
-        $token = Request::postRaw('oauth_token');
-        if ($token !== '') {
+        // Custom access token pasted on the settings page (the form posts to options.php, which ignores it)
+        $token = trim(Request::postRaw('oauth_token'));
+        if (
+            $token !== ''
+            && current_user_can('manage_options')
+            && wp_verify_nonce(Request::postRaw('_wpnonce'), 'lockme-admin-options')
+        ) {
             $api = $this->GetApi();
-            try {
-                $api->loadAccessToken(
-                    function () use ($token) { return json_decode($token, true); },
-                    function ($token) { update_option('lockme_oauth2_token', $token, false); }
-                );
-            }catch (Exception $e){
+            if ($api) {
+                try {
+                    // The SDK parses the JSON itself and refreshes the token when it has already expired
+                    $accessToken = $api->loadAccessToken(static fn () => $token);
+                    update_option('lockme_oauth2_token', $accessToken, false);
+                } catch (Exception $e) {
+                }
             }
         }
 
@@ -170,14 +176,16 @@ class Plugin
 
         if ($this->options['client_id'] && $this->options['client_secret']) {
             $lm = new Lockme([
+                // The SDK ignores its own options when a ready provider is given, so the API version
+                // has to be set on the provider itself. Pinned to the newest version the SDK speaks.
                 'provider' => new WrappedProvider([
                     'clientId' => $this->options['client_id'],
                     'clientSecret' => $this->options['client_secret'],
                     'redirectUri' => get_admin_url().'options-general.php?page=lockme_integration&tab=api_options',
-                    'api_domain' => $this->options['api_domain'] ?: 'https://api.lock.me'
+                    'api_domain' => $this->options['api_domain'] ?: 'https://api.lock.me',
+                    'version' => 'v2.7',
                 ]),
                 'tmp_dir' => get_temp_dir(),
-                'version' => 'v2.4',
             ]);
             try{
                 $lm->loadAccessToken(
@@ -190,6 +198,27 @@ class Plugin
             return $this->api = $lm;
         }
         return null;
+    }
+
+    /**
+     * Booking with the given ID (or `ext/{extid}`) whose visit still takes place in Lockme, null otherwise.
+     *
+     * Since API 2.7 a booking cancelled in the Cockpit is returned with `cancelled` set instead of being
+     * hidden, and the API refuses to change or delete it, so it counts as absent here.
+     */
+    public function FindReservation(int $roomId, string|int $id): ?array
+    {
+        try {
+            $reservation = $this->GetApi()?->Reservation($roomId, $id);
+        } catch (Exception $e) {
+            return null;
+        }
+
+        if (!$reservation || !empty($reservation['cancelled'])) {
+            return null;
+        }
+
+        return $reservation;
     }
 
     public function admin_init(): void

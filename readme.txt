@@ -5,7 +5,7 @@ Tags: lustmored
 Requires PHP: 8.4
 Requires at least: 6.4
 Tested up to: 6.9
-Stable tag: 2.11.1
+Stable tag: 2.12
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,13 @@ Show answer - no. Long answer - please contact us at kontakt@lockme.pl, and we'l
 1. Main settings page for connection with Lockme API
 
 == Changelog ==
+
+= 2.12 =
+
+* Updated the Lockme SDK and switched to Lockme API v2.7
+* A booking cancelled in the Lockme Cockpit is no longer treated as an existing one when syncing
+* Fixed the custom OAuth2 access token field on the settings page (the pasted token was never saved)
+* Fixed a fatal error on the plugin settings tabs when the API connection was configured but not yet authorized
 
 = 2.10 =
 

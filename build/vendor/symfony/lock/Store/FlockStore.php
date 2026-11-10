@@ -19,8 +19,6 @@ use LockmeDep\Symfony\Component\Lock\SharedLockStoreInterface;
 /**
  * FlockStore is a PersistingStoreInterface implementation using the FileSystem flock.
  *
- * Original implementation in \Symfony\Component\Filesystem\LockHandler.
- *
  * @author Jérémy Derussé <jeremy@derusse.com>
  * @author Grégoire Pineau <lyrixx@lyrixx.info>
  * @author Romain Neutron <imprec@gmail.com>
@@ -28,7 +26,7 @@ use LockmeDep\Symfony\Component\Lock\SharedLockStoreInterface;
  */
 class FlockStore implements BlockingStoreInterface, SharedLockStoreInterface
 {
-    private ?string $lockPath;
+    private readonly string $lockPath;
     /**
      * @param string|null $lockPath the directory to store the lock, defaults to the system's temporary directory
      *
@@ -37,7 +35,7 @@ class FlockStore implements BlockingStoreInterface, SharedLockStoreInterface
     public function __construct(?string $lockPath = null)
     {
         if (!is_dir($lockPath ??= sys_get_temp_dir())) {
-            if (\false === @mkdir($lockPath, 0777, \true) && !is_dir($lockPath)) {
+            if (!@mkdir($lockPath, 0777, \true) && !is_dir($lockPath)) {
                 throw new InvalidArgumentException(\sprintf('The FlockStore directory "%s" does not exists and cannot be created.', $lockPath));
             }
         } elseif (!is_writable($lockPath)) {
@@ -71,11 +69,12 @@ class FlockStore implements BlockingStoreInterface, SharedLockStoreInterface
             if ($stateRead === $read) {
                 return;
             }
+            $key->removeState(__CLASS__);
         }
         if (!$handle) {
             $fileName = \sprintf('%s/sf.%s.%s.lock', $this->lockPath, substr(preg_replace('/[^a-z0-9\._-]+/i', '-', $key), 0, 50), strtr(substr(base64_encode(hash('sha256', $key, \true)), 0, 7), '/', '_'));
             // Silence error reporting
-            set_error_handler(function ($type, $msg) use (&$error) {
+            set_error_handler(static function ($type, $msg) use (&$error) {
                 $error = $msg;
             });
             try {

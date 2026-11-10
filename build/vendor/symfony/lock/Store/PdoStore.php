@@ -85,22 +85,32 @@ class PdoStore implements PersistingStoreInterface
     public function save(Key $key): void
     {
         $key->reduceLifetime($this->initialTtl);
+        if ('pgsql' === $this->getDriver()) {
+            $this->doSavePostgres($key);
+        } else {
+            $this->doSave($key);
+        }
+        $this->randomlyPrune();
+        $this->checkNotExpired($key);
+    }
+    private function doSave(Key $key): void
+    {
         $sql = "INSERT INTO {$this->table} ({$this->idCol}, {$this->tokenCol}, {$this->expirationCol}) VALUES (:id, :token, {$this->getCurrentTimestampStatement()} + {$this->initialTtl})";
         $conn = $this->getConnection();
         try {
             $stmt = $conn->prepare($sql);
         } catch (\PDOException $e) {
-            if ($this->isTableMissing($e) && (!$conn->inTransaction() || \in_array($this->getDriver(), ['pgsql', 'sqlite', 'sqlsrv'], \true))) {
+            if ($this->isTableMissing($e) && (!$conn->inTransaction() || \in_array($this->getDriver(), ['sqlite', 'sqlsrv'], \true))) {
                 $this->createTable();
             }
             $stmt = $conn->prepare($sql);
         }
-        $stmt->bindValue(':id', $this->getHashedKey($key));
+        $stmt->bindValue(':id', $this->getKeyName($key));
         $stmt->bindValue(':token', $this->getUniqueToken($key));
         try {
             $stmt->execute();
         } catch (\PDOException $e) {
-            if ($this->isTableMissing($e) && (!$conn->inTransaction() || \in_array($this->getDriver(), ['pgsql', 'sqlite', 'sqlsrv'], \true))) {
+            if ($this->isTableMissing($e) && (!$conn->inTransaction() || \in_array($this->getDriver(), ['sqlite', 'sqlsrv'], \true))) {
                 $this->createTable();
                 try {
                     $stmt->execute();
@@ -112,8 +122,48 @@ class PdoStore implements PersistingStoreInterface
                 $this->putOffExpiration($key, $this->initialTtl);
             }
         }
-        $this->randomlyPrune();
-        $this->checkNotExpired($key);
+    }
+    /**
+     * On PostgreSQL a constraint violation aborts the surrounding transaction (SQLSTATE 25P02), so
+     * the legacy "try INSERT, catch, fall back to UPDATE" path turns a benign lock contention into
+     * a fatal error for any caller wrapped in a transaction. Using atomic INSERT ... ON CONFLICT
+     * keeps the conflict resolution server-side and never raises, preserving the outer transaction.
+     */
+    private function doSavePostgres(Key $key): void
+    {
+        $now = $this->getCurrentTimestampStatement();
+        $sql = "INSERT INTO {$this->table} ({$this->idCol}, {$this->tokenCol}, {$this->expirationCol}) VALUES (:id, :token, {$now} + {$this->initialTtl})" . " ON CONFLICT ({$this->idCol}) DO UPDATE SET {$this->tokenCol} = EXCLUDED.{$this->tokenCol}, {$this->expirationCol} = EXCLUDED.{$this->expirationCol}" . " WHERE {$this->table}.{$this->tokenCol} = EXCLUDED.{$this->tokenCol} OR {$this->table}.{$this->expirationCol} <= {$now}";
+        $conn = $this->getConnection();
+        $id = $this->getKeyName($key);
+        $token = $this->getUniqueToken($key);
+        try {
+            $stmt = $conn->prepare($sql);
+        } catch (\PDOException $e) {
+            if (!$this->isTableMissing($e)) {
+                throw $e;
+            }
+            // PostgreSQL supports DDL inside a transaction, so we can always create the table.
+            $this->createTable();
+            $stmt = $conn->prepare($sql);
+        }
+        $stmt->bindValue(':id', $id);
+        $stmt->bindValue(':token', $token);
+        try {
+            $stmt->execute();
+        } catch (\PDOException $e) {
+            // Emulated prepares surface 42P01 at execute() time.
+            if (!$this->isTableMissing($e)) {
+                throw $e;
+            }
+            $this->createTable();
+            $stmt = $conn->prepare($sql);
+            $stmt->bindValue(':id', $id);
+            $stmt->bindValue(':token', $token);
+            $stmt->execute();
+        }
+        if (0 === $stmt->rowCount()) {
+            throw new LockConflictedException();
+        }
     }
     public function putOffExpiration(Key $key, float $ttl): void
     {
@@ -124,7 +174,7 @@ class PdoStore implements PersistingStoreInterface
         $sql = "UPDATE {$this->table} SET {$this->expirationCol} = {$this->getCurrentTimestampStatement()} + {$ttl}, {$this->tokenCol} = :token1 WHERE {$this->idCol} = :id AND ({$this->tokenCol} = :token2 OR {$this->expirationCol} <= {$this->getCurrentTimestampStatement()})";
         $stmt = $this->getConnection()->prepare($sql);
         $uniqueToken = $this->getUniqueToken($key);
-        $stmt->bindValue(':id', $this->getHashedKey($key));
+        $stmt->bindValue(':id', $this->getKeyName($key));
         $stmt->bindValue(':token1', $uniqueToken);
         $stmt->bindValue(':token2', $uniqueToken);
         $result = $stmt->execute();
@@ -138,7 +188,7 @@ class PdoStore implements PersistingStoreInterface
     {
         $sql = "DELETE FROM {$this->table} WHERE {$this->idCol} = :id AND {$this->tokenCol} = :token";
         $stmt = $this->getConnection()->prepare($sql);
-        $stmt->bindValue(':id', $this->getHashedKey($key));
+        $stmt->bindValue(':id', $this->getKeyName($key));
         $stmt->bindValue(':token', $this->getUniqueToken($key));
         $stmt->execute();
     }
@@ -146,7 +196,7 @@ class PdoStore implements PersistingStoreInterface
     {
         $sql = "SELECT 1 FROM {$this->table} WHERE {$this->idCol} = :id AND {$this->tokenCol} = :token AND {$this->expirationCol} > {$this->getCurrentTimestampStatement()}";
         $stmt = $this->getConnection()->prepare($sql);
-        $stmt->bindValue(':id', $this->getHashedKey($key));
+        $stmt->bindValue(':id', $this->getKeyName($key));
         $stmt->bindValue(':token', $this->getUniqueToken($key));
         $result = $stmt->execute();
         return (bool) (\is_object($result) ? $result->fetchOne() : $stmt->fetchColumn());

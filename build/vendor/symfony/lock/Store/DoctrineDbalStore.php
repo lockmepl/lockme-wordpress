@@ -21,11 +21,13 @@ use LockmeDep\Doctrine\DBAL\Platforms\OraclePlatform;
 use LockmeDep\Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use LockmeDep\Doctrine\DBAL\Platforms\SQLitePlatform;
 use LockmeDep\Doctrine\DBAL\Platforms\SQLServerPlatform;
+use LockmeDep\Doctrine\DBAL\Schema\Column;
 use LockmeDep\Doctrine\DBAL\Schema\DefaultSchemaManagerFactory;
 use LockmeDep\Doctrine\DBAL\Schema\Name\Identifier;
 use LockmeDep\Doctrine\DBAL\Schema\Name\UnqualifiedName;
 use LockmeDep\Doctrine\DBAL\Schema\PrimaryKeyConstraint;
 use LockmeDep\Doctrine\DBAL\Schema\Schema;
+use LockmeDep\Doctrine\DBAL\Schema\Table;
 use LockmeDep\Doctrine\DBAL\Tools\DsnParser;
 use LockmeDep\Symfony\Component\Lock\Exception\InvalidArgumentException;
 use LockmeDep\Symfony\Component\Lock\Exception\InvalidTtlException;
@@ -65,7 +67,13 @@ class DoctrineDbalStore implements PersistingStoreInterface
      * @throws InvalidArgumentException When namespace contains invalid characters
      * @throws InvalidArgumentException When the initial ttl is not valid
      */
-    public function __construct(Connection|string $connOrUrl, array $options = [], float $gcProbability = 0.01, int $initialTtl = 300)
+    public function __construct(
+        #[\SensitiveParameter]
+        Connection|string $connOrUrl,
+        array $options = [],
+        float $gcProbability = 0.01,
+        int $initialTtl = 300
+    )
     {
         $this->init($options, $gcProbability, $initialTtl);
         if ($connOrUrl instanceof Connection) {
@@ -83,15 +91,26 @@ class DoctrineDbalStore implements PersistingStoreInterface
     public function save(Key $key): void
     {
         $key->reduceLifetime($this->initialTtl);
+        $platform = $this->conn->getDatabasePlatform();
+        if ($platform instanceof PostgreSQLPlatform) {
+            $this->doSavePostgres($key);
+        } else {
+            $this->doSave($key);
+        }
+        $this->randomlyPrune();
+        $this->checkNotExpired($key);
+    }
+    private function doSave(Key $key): void
+    {
         $sql = "INSERT INTO {$this->table} ({$this->idCol}, {$this->tokenCol}, {$this->expirationCol}) VALUES (?, ?, {$this->getCurrentTimestampStatement()} + {$this->initialTtl})";
         try {
-            $this->conn->executeStatement($sql, [$this->getHashedKey($key), $this->getUniqueToken($key)], [ParameterType::STRING, ParameterType::STRING]);
+            $this->conn->executeStatement($sql, [$this->getKeyName($key), $this->getUniqueToken($key)], [ParameterType::STRING, ParameterType::STRING]);
         } catch (TableNotFoundException) {
             if (!$this->conn->isTransactionActive() || $this->platformSupportsTableCreationInTransaction()) {
                 $this->createTable();
             }
             try {
-                $this->conn->executeStatement($sql, [$this->getHashedKey($key), $this->getUniqueToken($key)], [ParameterType::STRING, ParameterType::STRING]);
+                $this->conn->executeStatement($sql, [$this->getKeyName($key), $this->getUniqueToken($key)], [ParameterType::STRING, ParameterType::STRING]);
             } catch (DBALException) {
                 $this->putOffExpiration($key, $this->initialTtl);
             }
@@ -99,8 +118,31 @@ class DoctrineDbalStore implements PersistingStoreInterface
             // the lock is already acquired. It could be us. Let's try to put off.
             $this->putOffExpiration($key, $this->initialTtl);
         }
-        $this->randomlyPrune();
-        $this->checkNotExpired($key);
+    }
+    /**
+     * On PostgreSQL a constraint violation aborts the surrounding transaction (SQLSTATE 25P02), so
+     * the legacy "try INSERT, catch, fall back to UPDATE" path turns a benign lock contention into
+     * a fatal error for any caller wrapped in a transaction (Messenger doctrine_transaction
+     * middleware, functional tests using DAMADoctrineTestBundle, ...). Using atomic
+     * INSERT ... ON CONFLICT keeps the conflict resolution server-side and never raises,
+     * preserving the outer transaction.
+     */
+    private function doSavePostgres(Key $key): void
+    {
+        $now = $this->getCurrentTimestampStatement();
+        $sql = "INSERT INTO {$this->table} ({$this->idCol}, {$this->tokenCol}, {$this->expirationCol}) VALUES (?, ?, {$now} + {$this->initialTtl})" . " ON CONFLICT ({$this->idCol}) DO UPDATE SET {$this->tokenCol} = EXCLUDED.{$this->tokenCol}, {$this->expirationCol} = EXCLUDED.{$this->expirationCol}" . " WHERE {$this->table}.{$this->tokenCol} = EXCLUDED.{$this->tokenCol} OR {$this->table}.{$this->expirationCol} <= {$now}";
+        $params = [$this->getKeyName($key), $this->getUniqueToken($key)];
+        $types = [ParameterType::STRING, ParameterType::STRING];
+        try {
+            $rows = (int) $this->conn->executeStatement($sql, $params, $types);
+        } catch (TableNotFoundException) {
+            // PostgreSQL supports DDL inside a transaction, so we can always create the table.
+            $this->createTable();
+            $rows = (int) $this->conn->executeStatement($sql, $params, $types);
+        }
+        if (0 === $rows) {
+            throw new LockConflictedException();
+        }
     }
     public function putOffExpiration(Key $key, $ttl): void
     {
@@ -110,7 +152,7 @@ class DoctrineDbalStore implements PersistingStoreInterface
         $key->reduceLifetime($ttl);
         $sql = "UPDATE {$this->table} SET {$this->expirationCol} = {$this->getCurrentTimestampStatement()} + ?, {$this->tokenCol} = ? WHERE {$this->idCol} = ? AND ({$this->tokenCol} = ? OR {$this->expirationCol} <= {$this->getCurrentTimestampStatement()})";
         $uniqueToken = $this->getUniqueToken($key);
-        $result = $this->conn->executeQuery($sql, [$ttl, $uniqueToken, $this->getHashedKey($key), $uniqueToken], [ParameterType::INTEGER, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING]);
+        $result = $this->conn->executeQuery($sql, [$ttl, $uniqueToken, $this->getKeyName($key), $uniqueToken], [ParameterType::INTEGER, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING]);
         // If this method is called twice in the same second, the row wouldn't be updated. We have to call exists to know if we are the owner
         if (!$result->rowCount() && !$this->exists($key)) {
             throw new LockConflictedException();
@@ -119,12 +161,12 @@ class DoctrineDbalStore implements PersistingStoreInterface
     }
     public function delete(Key $key): void
     {
-        $this->conn->delete($this->table, [$this->idCol => $this->getHashedKey($key), $this->tokenCol => $this->getUniqueToken($key)]);
+        $this->conn->delete($this->table, [$this->idCol => $this->getKeyName($key), $this->tokenCol => $this->getUniqueToken($key)]);
     }
     public function exists(Key $key): bool
     {
         $sql = "SELECT 1 FROM {$this->table} WHERE {$this->idCol} = ? AND {$this->tokenCol} = ? AND {$this->expirationCol} > {$this->getCurrentTimestampStatement()}";
-        $result = $this->conn->fetchOne($sql, [$this->getHashedKey($key), $this->getUniqueToken($key)], [ParameterType::STRING, ParameterType::STRING]);
+        $result = $this->conn->fetchOne($sql, [$this->getKeyName($key), $this->getUniqueToken($key)], [ParameterType::STRING, ParameterType::STRING]);
         return (bool) $result;
     }
     /**
@@ -134,24 +176,39 @@ class DoctrineDbalStore implements PersistingStoreInterface
      */
     public function createTable(): void
     {
-        $schema = new Schema();
-        $this->configureSchema($schema, static fn() => \true);
+        $schema = $this->configureSchema(new Schema(), static fn() => \true);
         foreach ($schema->toSql($this->conn->getDatabasePlatform()) as $sql) {
             $this->conn->executeStatement($sql);
         }
     }
     /**
      * Adds the Table to the Schema if it doesn't exist.
+     *
+     * @param-immediately-invoked-callable $isSameDatabase
      */
-    public function configureSchema(Schema $schema, \Closure $isSameDatabase): void
+    public function configureSchema(Schema $schema, \Closure $isSameDatabase): Schema
     {
         if ($schema->hasTable($this->table)) {
-            return;
+            return $schema;
         }
         if (!$isSameDatabase($this->conn->executeStatement(...))) {
-            return;
+            return $schema;
         }
-        $table = $schema->createTable($this->table);
+        if (method_exists($schema, 'edit')) {
+            return $schema->edit()->addTable($this->buildSchemaTable())->create();
+        }
+        $this->configureSchemaTable($schema->createTable($this->table));
+        return $schema;
+    }
+    private function buildSchemaTable(): Table
+    {
+        return Table::editor()->setUnquotedName($this->table)->addColumn(Column::editor()->setUnquotedName($this->idCol)->setTypeName('string')->setLength(64)->create())->addColumn(Column::editor()->setUnquotedName($this->tokenCol)->setTypeName('string')->setLength(44)->create())->addColumn(Column::editor()->setUnquotedName($this->expirationCol)->setTypeName('integer')->setUnsigned(\true)->create())->addPrimaryKeyConstraint(new PrimaryKeyConstraint(null, [new UnqualifiedName(Identifier::unquoted($this->idCol))], \true))->create();
+    }
+    /**
+     * To be removed when doctrine/dbal minimum is bumped to ^4.5.
+     */
+    private function configureSchemaTable(Table $table): void
+    {
         $table->addColumn($this->idCol, 'string', ['length' => 64]);
         $table->addColumn($this->tokenCol, 'string', ['length' => 44]);
         $table->addColumn($this->expirationCol, 'integer', ['unsigned' => \true]);

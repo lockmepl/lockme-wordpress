@@ -27,7 +27,6 @@ use AmeliaBooking\Infrastructure\Repository\User\UserRepository;
 use DateTime;
 use DateTimeZone;
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\LockmeIntegration\Plugin;
 use LockmeDep\LockmeIntegration\PluginInterface;
 use LockmeDep\LockmeIntegration\Util\Request;
@@ -92,11 +91,7 @@ class Amelia implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = [];
-        try {
-            $lockme_data = $api->Reservation((int) $appData['roomid'], "ext/{$appData['extid']}");
-        } catch (Exception) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $appData['roomid'], "ext/{$appData['extid']}");
         try {
             if (!$lockme_data) {
                 //Add new
@@ -160,7 +155,7 @@ class Amelia implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException) {
+                } catch (Exception) {
                 }
             }
             $serviceRepository = $this->container()->get('domain.bookable.service.repository');

@@ -75,6 +75,9 @@ final class Key implements \Stringable
     }
     public function __unserialize(array $data): void
     {
+        if (($data['resource'] ?? $data["\x00" . self::class . "\x00resource"] ?? null) instanceof \Stringable) {
+            throw new \BadMethodCallException('Cannot unserialize ' . self::class);
+        }
         $this->resource = $data['resource'] ?? $data["\x00" . self::class . "\x00resource"];
         $this->expiringTime = $data['expiringTime'] ?? $data["\x00" . self::class . "\x00expiringTime"] ?? null;
         $this->state = $data['state'] ?? $data["\x00" . self::class . "\x00state"] ?? [];
@@ -82,7 +85,7 @@ final class Key implements \Stringable
     public function __serialize(): array
     {
         if (!$this->serializable) {
-            throw new UnserializableKeyException('The key cannot be serialized.');
+            throw new UnserializableKeyException('The current lock store doesn\'t support serialization of Key objects.');
         }
         return ['resource' => $this->resource, 'expiringTime' => $this->expiringTime, 'state' => $this->state];
     }

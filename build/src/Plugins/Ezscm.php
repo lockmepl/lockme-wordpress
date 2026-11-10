@@ -3,7 +3,6 @@
 namespace LockmeDep\LockmeIntegration\Plugins;
 
 use Exception;
-use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\LockmeIntegration\Plugin;
 use LockmeDep\LockmeIntegration\PluginInterface;
 use LockmeDep\LockmeIntegration\Util\Request;
@@ -67,7 +66,7 @@ class Ezscm implements PluginInterface
             if ($api) {
                 try {
                     $rooms = $api->RoomList();
-                } catch (IdentityProviderException $e) {
+                } catch (Exception) {
                 }
             }
             $calendars = $wpdb->get_results($wpdb->prepare('SELECT sc.s_id, sc.name FROM %i AS sc', $this->tables['schedules']));
@@ -122,11 +121,7 @@ class Ezscm implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = null;
-        try {
-            $lockme_data = $api->Reservation((int) $data['roomid'], "ext/{$data['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $data['roomid'], "ext/{$data['extid']}");
         if (!$lockme_data) {
             $this->Add($res);
             return;
@@ -143,11 +138,7 @@ class Ezscm implements PluginInterface
             return;
         }
         $api = $this->plugin->GetApi();
-        $lockme_data = null;
-        try {
-            $lockme_data = $api->Reservation((int) $data['roomid'], "ext/{$data['extid']}");
-        } catch (Exception $e) {
-        }
+        $lockme_data = $this->plugin->FindReservation((int) $data['roomid'], "ext/{$data['extid']}");
         if (!$lockme_data) {
             return;
         }

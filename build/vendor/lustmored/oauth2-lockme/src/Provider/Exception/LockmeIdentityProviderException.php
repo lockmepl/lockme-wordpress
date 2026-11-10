@@ -1,45 +1,60 @@
 <?php
 
+declare (strict_types=1);
 namespace LockmeDep\Lockme\OAuth2\Client\Provider\Exception;
 
 use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use LockmeDep\Psr\Http\Message\ResponseInterface;
-class LockmeIdentityProviderException extends IdentityProviderException
+use function is_array;
+use function is_string;
+/**
+ * Base of every exception the provider throws for a response of the LockMe API.
+ *
+ * The concrete class tells what went wrong: {@see ClientErrorException} and its subclasses for a 4xx status,
+ * {@see ServerErrorException} for a 5xx status and {@see OAuthErrorException} for a successful response that
+ * nevertheless carries an `error` field. Catching this class catches them all.
+ */
+abstract class LockmeIdentityProviderException extends IdentityProviderException
 {
     /**
-     * Creates client exception from response.
+     * Creates the exception for a response with an HTTP error status.
      *
-     * @param  ResponseInterface $response
-     * @param  array $data Parsed response data
+     * The API describes a refusal in the `error` field, the OAuth token endpoint in `message`.
      *
-     * @return IdentityProviderException
+     * @param mixed $data Parsed response body
      */
-    public static function clientException(ResponseInterface $response, $data)
+    public static function clientException(ResponseInterface $response, mixed $data): self
     {
-        return static::fromResponse($response, isset($data['message']) ? $data['message'] : $response->getReasonPhrase());
+        $message = is_array($data) ? $data['message'] ?? $data['error'] ?? null : null;
+        return self::fromResponse($response, is_string($message) ? $message : null);
     }
     /**
-     * Creates oauth exception from response.
+     * Creates the exception for a successful response that nevertheless carries an `error` field.
      *
-     * @param  ResponseInterface $response
-     * @param  array $data Parsed response data
-     *
-     * @return IdentityProviderException
+     * @param mixed $data Parsed response body
      */
-    public static function oauthException(ResponseInterface $response, $data)
+    public static function oauthException(ResponseInterface $response, mixed $data): OAuthErrorException
     {
-        return static::fromResponse($response, isset($data['error']) ? $data['error'] : $response->getReasonPhrase());
+        $message = is_array($data) ? $data['error'] ?? null : null;
+        return new OAuthErrorException(is_string($message) ? $message : $response->getReasonPhrase(), $response->getStatusCode(), (string) $response->getBody());
     }
     /**
-     * Creates identity exception from response.
+     * Picks the exception class by the HTTP status of the response.
      *
-     * @param  ResponseInterface $response
-     * @param  string $message
-     *
-     * @return IdentityProviderException
+     * @param string|null $message Falls back to the HTTP reason phrase
      */
-    protected static function fromResponse(ResponseInterface $response, $message = null)
+    protected static function fromResponse(ResponseInterface $response, ?string $message = null): self
     {
-        return new static($message, $response->getStatusCode(), (string) $response->getBody());
+        $status = $response->getStatusCode();
+        $class = match ($status) {
+            400 => BadRequestException::class,
+            401 => UnauthorizedException::class,
+            403 => ForbiddenException::class,
+            404 => NotFoundException::class,
+            409 => ConflictException::class,
+            422 => UnprocessableEntityException::class,
+            default => $status >= 500 ? ServerErrorException::class : ClientErrorException::class,
+        };
+        return new $class($message ?? $response->getReasonPhrase(), $status, (string) $response->getBody());
     }
 }
